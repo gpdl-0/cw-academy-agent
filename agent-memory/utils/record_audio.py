@@ -3,8 +3,9 @@ import wave
 import time
 from datetime import datetime
 from typing import Optional
-import sys
-import select
+# Modules 'sys' & 'select' are no more used in this logic
+# import sys 
+# import select
 
 def record_audio() -> Optional[str]:
     """Records audio from microphone when user presses Enter and stops when Enter is pressed again.
@@ -38,18 +39,24 @@ def record_audio() -> Optional[str]:
         
         stream.start_stream()
         print("Press Enter to start recording, press Enter again to stop...")
+        # This block is modified because I was having problems using W11 : 
+        #   if select.select([sys.stdin], [], [], 0.1)[0]:
+        #   OSError: [WinError 10038] An operation was attempted on something that is not a socket"
+
+        # My solution using Gemini:
+        # 1 Wait (blocking) for 1st 'enter'
+        input()
+        # 'recording' flag
+        recording = True
+        print("Recording...")
         
-        while True:
-            # Check if Enter key was pressed
-            if select.select([sys.stdin], [], [], 0.1)[0]:
-                sys.stdin.readline()
-                if not recording:
-                    recording = True
-                    print("Recording...")
-                else:
-                    break
-            time.sleep(0.1)  # Reduce CPU usage
-                
+        # 2 Wait (blocking) for 2nd 'enter'
+        input()
+        
+        # 3 Stp recording
+        # The flag 'recording' changes
+        recording = False # optional but best practice
+        # Stop strem here        
         stream.stop_stream()
         stream.close()
         
