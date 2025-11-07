@@ -82,3 +82,6 @@ dmypy.json
 
 # Project specific
 memory.json
+
+# Recorded audio
+*.wav
