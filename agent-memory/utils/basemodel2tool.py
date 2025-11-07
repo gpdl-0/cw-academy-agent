@@ -1,3 +1,12 @@
+"""
+Este módulo é um "tradutor" que converte um Pydantic BaseModel (como o DailyEvents)
+para o formato de esquema JSON que a API da OpenAI espera para sua funcionalidade
+de "Tool Calling" (Chamada de Ferramenta).
+
+A IA não pode ler o código Python do DailyEvents, mas pode ler o JSON que
+este script gera a partir dele.
+"""
+
 from enum import Enum
 from types import UnionType
 from typing import (
@@ -13,20 +22,14 @@ from pydantic.fields import FieldInfo
 
 
 def get_field_type(field: FieldInfo) -> str:
+    """Função auxiliar para mapear tipos Python (ex: str) para tipos JSON (ex: 'string')."""
     if field.annotation is None:
         return "any"
     return get_simple_type_name(field.annotation)
 
 
 def get_simple_type_name(type_hint: type) -> str:
-    """Get simplified OpenAI-compatible type name from Python type hint.
-    
-    Args:
-        type_hint (type): Python type hint to convert
-        
-    Returns:
-        str: OpenAI-compatible type name
-    """
+    """Traduz tipos Python complexos (List, Union, etc.) para nomes de tipo JSON."""
     # Add support for | type hint E.g. str | None
     if get_origin(type_hint) in (Union, UnionType) or isinstance(type_hint, UnionType):
         types = [t for t in get_args(type_hint) if t is not type(None)]
@@ -53,19 +56,21 @@ def get_simple_type_name(type_hint: type) -> str:
 
 
 def base_model2tool(model: type[BaseModel]) -> dict:
-    """Convert a Pydantic BaseModel to OpenAI function format.
+    """
+    Função principal. Converte um Pydantic BaseModel para o formato de ferramenta OpenAI.
     
     Args:
-        model (type[BaseModel]): Pydantic model class to convert
+        model (type[BaseModel]): A classe Pydantic (ex: DailyEvents)
         
     Returns:
-        dict: OpenAI function-calling format dictionary
+        dict: Um dicionário formatado como a OpenAI espera.
     """
+    # Monta a estrutura base que a API da OpenAI requer
     json_output = {
         "type": "function",
         "function": {
-            "name": model.__name__,
-            "description": model.__doc__ or "",
+            "name": model.__name__, # Pega o nome da classe (ex: "DailyEvents")
+            "description": model.__doc__ or "", # Pega o docstring (descrição)
             "parameters": {
                 "type": "object",
                 "properties": {}
@@ -75,27 +80,33 @@ def base_model2tool(model: type[BaseModel]) -> dict:
 
     required_properties = []
 
+    # Itera sobre todos os campos definidos no Pydantic Model (ex: 'date', 'events')
     for name, field in model.model_fields.items():
+        # Traduz o tipo do campo (ex: str -> "string")
         prop_dict = {
             "type": get_field_type(field),
-            "description": field.description or "",
+            "description": field.description or "", # Pega a descrição do campo
         }
 
+        # Trata casos especiais, como Listas (Arrays)
         if get_origin(field.annotation) in (list, List):
             prop_dict["type"] = "array"
             args = get_args(field.annotation)
             if args:
                 prop_dict["items"] = {"type": get_simple_type_name(args[0])}
 
+        # Marca quais campos são obrigatórios
         if field.is_required():
             required_properties.append(name)
 
         if isinstance(field.annotation, type) and issubclass(field.annotation, Enum):
             prop_dict["enum"] = [str(e.value) for e in field.annotation]
 
+        # Adiciona o campo traduzido ao JSON final
         json_output["function"]["parameters"]["properties"][name] = prop_dict
 
     if required_properties:
         json_output["function"]["parameters"]["required"] = required_properties
 
+    # Retorna o dicionário/JSON completo
     return json_output
